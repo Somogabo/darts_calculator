@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Hangvezérelt Darts 501 Kalkulátor – Ghost mód + statisztika</title>
+<style>
+:root{
+  --green:#12a150;
+  --dark:#111;
+  --panel:#1b1b1b;
+  --muted:#999;
+  --btn-bg:#3a3a3a;
+  --btn-bg-light:#888;
+  --active-bg:#1ecf6b;
+  --voice-active:#ff4444;
+}
+body{margin:0;background:var(--dark);color:#fff;font-family:system-ui,Arial,sans-serif;}
+.wrap{max-width:720px;margin:0 auto;padding:12px;}
+h1{ text-align:center;margin:12px 8px;font-weight:600;}
+#setup,#game{background:var(--panel);border-radius:14px;padding:14px;}
+label{display:block;margin:8px 0 4px;color:#ddd;}
+input[type="text"],select{width:100%;padding:10px;border-radius:10px;border:0;background:#242424;color:#fff;}
+.row{display:flex;gap:10px;}
+.row> *{flex:1;}
+.toggle{display:flex;align-items:center;gap:8px;margin:6px 0 10px;}
+button{cursor:pointer;border:0;border-radius:12px;}
+.btn{padding:12px 14px;background:var(--btn-bg);color:#fff;font-size:1rem;}
+.btn.primary{background:var(--green);}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.key{padding:20px 0;font-size:1.5rem;background:var(--btn-bg-light);color:#fff;border-radius:10px;}
+.key#ok{background:var(--green);font-weight:700;font-size:1.6rem;}
+.key:active{transform:scale(0.97);}
+.keys{margin-top:14px;}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px;}
+.quick button{padding:16px 0;font-size:1.1rem;background:var(--btn-bg-light);color:#fff;border-radius:10px;}
+.bar{display:flex;gap:10px;margin-top:12px;}
+.bar .btn{flex:1;}
+.board{display:flex;gap:12px;}
+.col{flex:1;padding:14px;border-radius:12px;background:#000;min-width:0;}
+.legWins{text-align:center;font-size:2rem;font-weight:700;margin-bottom:6px;}
+.mid{font-size:1.1rem;margin-top:2px;color:#eee;text-align:center;}
+.score{font-size:3.6rem;font-weight:700;display:block;text-align:center;min-width:120px;}
+.score.active-score{background:var(--active-bg);color:#000;border-radius:8px;padding:6px 10px;display:inline-block;}
+.small{font-size:.95rem;color:var(--muted);text-align:center;margin-top:6px;}
+.stats{font-size:.95rem;margin-top:8px;color:#ccc;text-align:center;}
+.last{font-size:.95rem;margin-top:6px;color:#bbb;text-align:center;}
+#currentInput{ text-align:right;font-size:2.2rem;background:#202020;padding:14px;border-radius:12px;margin-top:12px;}
+
+/* Hangvezérlés UI */
+.voice-controls{
+  background:#1a1a1a;
+  border-radius:12px;
+  padding:12px;
+  margin-bottom:12px;
+  text-align:center;
+}
+.voice-btn{
+  padding:16px 24px;
+  font-size:1.2rem;
+  border-radius:50px;
+  transition:all 0.3s ease;
+}
+.voice-btn.listening{
+  background:var(--voice-active);
+  animation:pulse 1.5s infinite;
+}
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 68, 68, 0.4); }
+  70% { box-shadow: 0 0 0 20px rgba(255, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 68, 68, 0); }
+}
+.voice-status{
+  margin-top:10px;
+  font-size:0.9rem;
+  color:#bbb;
+  min-height:20px;
+}
+.voice-commands{
+  margin-top:10px;
+  font-size:0.8rem;
+  color:#999;
+  text-align:left;
+}
+.voice-commands h4{
+  color:#ccc;
+  margin:8px 0 4px;
+}
+
+@media (max-width:600px){
+  .board{flex-direction:column;}
+  .legWins{font-size:1.6rem;}
+  .score{font-size:2.8rem;}
+}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🎯 Hangvezérelt Darts 501 Kalkulátor</h1>
+
+    <!-- SETUP -->
+    <div id="setup">
+      <div class="toggle">
+        <input type="checkbox" id="ghostMode" />
+        <label for="ghostMode">Ghost mód</label>
+      </div>
+
+      <div id="normalInputs">
+        <label>Játékos 1 neve</label>
+        <input id="p1NameIn" type="text" maxlength="10" value="Alexa" />
+        <label>Játékos 2 neve</label>
+        <input id="p2NameIn" type="text" maxlength="10" value="Bence" />
+      </div>
+
+      <div id="ghostInputs" style="display:none;">
+        <label>Saját név</label>
+        <input id="humanNameIn" type="text" maxlength="10" value="Te" />
+        <label>Ghost JSON betöltése</label>
+        <input id="ghostFile" type="file" accept=".json" />
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Meccs formátum</label>
+          <select id="format">
+            <option value="3">Best of 3</option>
+            <option value="5" selected>Best of 5</option>
+            <option value="7">Best of 7</option>
+            <option value="9">Best of 9</option>
+          </select>
+        </div>
+        <div>
+          <label>Kezdő játékos</label>
+          <select id="startingPlayer">
+            <option value="0">Bal (zöld)</option>
+            <option value="1">Jobb (fekete)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <button id="startBtn" class="btn primary">Indítás</button>
+      </div>
+    </div>
+
+    <!-- GAME -->
+    <div id="game" style="display:none;">
+      <!-- Hangvezérlés -->
+      <div class="voice-controls">
+        <button id="voiceBtn" class="btn voice-btn">🎤 Hangvezérlés BE</button>
+        <div id="voiceStatus" class="voice-status">Kattints a mikrofon gombra a hangvezérlés bekapcsolásához</div>
+        
+        <div class="voice-commands">
+          <h4>📝 Hangparancsok:</h4>
+          <div>• Számok: "húsz hat" → 26 pont</div>
+          <div>• "Nulla" → 0 pont (miss)</div>
+          <div>• "Vissza" → utolsó dobás visszavonása</div>
+          <div>• "Törölj" → aktuális szám törlése</div>
+        </div>
+      </div>
+
+      <div class="board">
+        <div class="col" id="col0">
+          <div class="legWins" id="legWins0">0</div>
+          <div class="mid" id="name0">P1</div>
+          <div class="score" id="score0">501</div>
+          <div class="small" id="legs0">Legs: 0</div>
+          <div class="stats" id="stats0">Avg: - | Rounds: 0 | Darts: 0</div>
+          <div class="last" id="last0">Utolsó: —</div>
+        </div>
+
+        <div class="col" id="col1">
+          <div class="legWins" id="legWins1">0</div>
+          <div class="mid" id="name1">P2</div>
+          <div class="score" id="score1">501</div>
+          <div class="small" id="legs1">Legs: 0</div>
+          <div class="stats" id="stats1">Avg: - | Rounds: 0 | Darts: 0</div>
+          <div class="last" id="last1">Utolsó: —</div>
+        </div>
+      </div>
+
+      <div id="currentInput">0</div>
+
+      <div class="quick">
+        <button class="btn" data-quick="26">26</button>
+        <button class="btn" data-quick="45">45</button>
+        <button class="btn" data-quick="60">60</button>
+        <button class="btn" data-quick="81">81</button>
+        <button class="btn" data-quick="85">85</button>
+        <button class="btn" data-quick="100">100</button>
+      </div>
+
+      <div class="keys">
+        <div class="grid">
+          <button class="key" data-k="1">1</button>
+          <button class="key" data-k="2">2</button>
+          <button class="key" data-k="3">3</button>
+          <button class="key" data-k="4">4</button>
+          <button class="key" data-k="5">5</button>
+          <button class="key" data-k="6">6</button>
+          <button class="key" data-k="7">7</button>
+          <button class="key" data-k="8">8</button>
+          <button class="key" data-k="9">9</button>
+          <button class="key" id="clr">CLR</button>
+          <button class="key" data-k="0">0</button>
+          <button class="key" id="ok">OK</button>
+        </div>
+        <div class="bar">
+          <button class="btn" id="undoBtn">UNDO</button>
+          <button class="btn" id="saveBtn">MENTÉS</button>
+          <button class="btn" id="menuBtn">FŐMENÜ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ===== Állapot ===== */
+let ghostMode = false;
+let players = ["",""];
+let scores = [501,501];
+let legs = [0,0];
+let currentPlayer = 0;
+let currentLeg = 0;
+let history = [];
+let inputStr = "";
+let matchFormat = 5;
+let winTarget = 3;
+let ghostLegThrows = {};
+let ghostCursor = {};
+let statsTotal = [{points:0,darts:0},{points:0,darts:0}];
+let statsLeg   = [{rounds:0,darts:0},{rounds:0,darts:0}];
+
+/* ===== Hangvezérlés változók ===== */
+let recognition = null;
+let isListening = false;
+let voiceEnabled = false;
+
+// Számok szótára hangfelismeréshez
+const numberWords = {
+  'nulla': 0, 'egy': 1, 'kettő': 2, 'három': 3, 'négy': 4, 'öt': 5,
+  'hat': 6, 'hét': 7, 'nyolc': 8, 'kilenc': 9, 'tíz': 10,
+  'tizenegy': 11, 'tizenkettő': 12, 'tizenhárom': 13, 'tizennégy': 14, 'tizenöt': 15,
+  'tizenhat': 16, 'tizenhét': 17, 'tizennyolc': 18, 'tizenkilenc': 19, 'húsz': 20,
+  'huszonegy': 21, 'huszonkettő': 22, 'huszonhárom': 23, 'huszonnégy': 24, 'huszonöt': 25,
+  'huszonhat': 26, 'huszonhét': 27, 'huszonnyolc': 28, 'huszonkilenc': 29, 'harminc': 30,
+  'harmincegy': 31, 'harminckettő': 32, 'harminchárom': 33, 'harmincnégy': 34, 'harmincöt': 35,
+  'harminchat': 36, 'harminchét': 37, 'harmincnyolc': 38, 'harminckilenc': 39, 'negyven': 40,
+  'negyvenegy': 41, 'negyvenkettő': 42, 'negyvenhárom': 43, 'negyvennégy': 44, 'negyvenöt': 45,
+  'negyvenhat': 46, 'negyvenhét': 47, 'negyvennyolc': 48, 'negyvenkilenc': 49, 'ötven': 50,
+  'ötvenegy': 51, 'ötvenkettő': 52, 'ötvenhárom': 53, 'ötvennégy': 54, 'ötvenöt': 55,
+  'ötvenhat': 56, 'ötvenhét': 57, 'ötvennyolc': 58, 'ötvenkilenc': 59, 'hatvan': 60,
+  'hatvanegy': 61, 'hatvankettő': 62, 'hetven': 70, 'nyolcvan': 80, 'kilencven': 90,
+  'száz': 100, 'száznyolcvan': 180
+};
+
+/* ===== Hangfelismerés inicializálása ===== */
+function initSpeechRecognition() {
+  if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+    updateVoiceStatus('A hangfelismerés nem támogatott ebben a böngészőben.');
+    return false;
+  }
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SpeechRecognition();
+  
+  recognition.lang = 'hu-HU';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.continuous = true;
+
+  recognition.onstart = () => {
+    isListening = true;
+    updateVoiceStatus('🎤 Hallgatok... Mondd a pontszámot!');
+    document.getElementById('voiceBtn').classList.add('listening');
+  };
+
+  recognition.onend = () => {
+    isListening = false;
+    document.getElementById('voiceBtn').classList.remove('listening');
+    if (voiceEnabled) {
+      updateVoiceStatus('🎤 Hangvezérlés aktív - kattints újraindításhoz');
+    }
+  };
+
+  recognition.onerror = (event) => {
+    console.error('Hangfelismerési hiba:', event.error);
+    updateVoiceStatus(`Hiba: ${event.error}`);
+    isListening = false;
+    document.getElementById('voiceBtn').classList.remove('listening');
+  };
+
+  recognition.onresult = (event) => {
+    const transcript = event.results[event.results.length - 1][0].transcript.toLowerCase().trim();
+    updateVoiceStatus(`Hallottam: "${transcript}"`);
+    processVoiceCommand(transcript);
+  };
+
+  return true;
+}
+
+/* ===== Hangparancs feldolgozása ===== */
+function processVoiceCommand(transcript) {
+  // Speciális parancsok
+  if (transcript.includes('vissza') || transcript.includes('undo')) {
+    undo();
+    return;
+  }
+  
+  if (transcript.includes('törölj') || transcript.includes('töröl') || transcript.includes('clear')) {
+    inputStr = "";
+    document.getElementById('currentInput').textContent = "0";
+    return;
+  }
+
+  // Számok felismerése
+  const number = parseVoiceNumber(transcript);
+  if (number !== null && number >= 0 && number <= 180) {
+    // Automatikusan alkalmazzuk a pontszámot
+    submitThrow(number);
+    updateVoiceStatus(`✅ ${number} pont rögzítve`);
+  } else {
+    updateVoiceStatus(`❌ Nem értettem: "${transcript}". Próbálj számot mondani (0-180).`);
+  }
+}
+
+/* ===== Hangból szám konvertálása ===== */
+function parseVoiceNumber(text) {
+  // Először próbáljuk a szótárból
+  if (numberWords.hasOwnProperty(text)) {
+    return numberWords[text];
+  }
+
+  // Összetett számok felismerése (pl. "húsz hat" = 26)
+  const words = text.split(' ');
+  if (words.length === 2) {
+    const tens = numberWords[words[0]] || 0;
+    const ones = numberWords[words[1]] || 0;
+    if (tens > 0 && ones > 0 && tens % 10 === 0 && ones < 10) {
+      return tens + ones;
+    }
+  }
+
+  // Számmk esetén
+  const numMatch = text.match(/\d+/);
+  if (numMatch) {
+    const num = parseInt(numMatch[0], 10);
+    return (num >= 0 && num <= 180) ? num : null;
+  }
+
+  return null;
+}
+
+/* ===== Hangvezérlés UI frissítése ===== */
+function updateVoiceStatus(message) {
+  document.getElementById('voiceStatus').textContent = message;
+}
+
+/* ===== Eredeti UI helpers ===== */
+const el = id => document.getElementById(id);
+
+el('ghostMode').addEventListener('change', e=>{
+  ghostMode = e.target.checked;
+  el('normalInputs').style.display = ghostMode ? 'none' : 'block';
+  el('ghostInputs').style.display  = ghostMode ? 'block' : 'none';
+});
+
+/* ===== Hangvezérlés gomb ===== */
+document.getElementById('voiceBtn').addEventListener('click', () => {
+  if (!recognition && !initSpeechRecognition()) {
+    return;
+  }
+
+  if (!voiceEnabled) {
+    voiceEnabled = true;
+    recognition.start();
+    document.getElementById('voiceBtn').textContent = '🔇 Hangvezérlés KI';
+  } else {
+    voiceEnabled = false;
+    recognition.stop();
+    document.getElementById('voiceBtn').textContent = '🎤 Hangvezérlés BE';
+    updateVoiceStatus('Hangvezérlés kikapcsolva');
+  }
+});
+
+/* ===== Eredeti gombok ===== */
+el('startBtn').addEventListener('click', startGame);
+el('menuBtn').addEventListener('click', ()=>{ 
+  if (recognition && voiceEnabled) {
+    recognition.stop();
+    voiceEnabled = false;
+  }
+  document.getElementById('game').style.display='none'; 
+  document.getElementById('setup').style.display='block'; 
+  location.reload(); 
+});
+
+document.querySelectorAll('.key[data-k]').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    if(inputStr.length>=3) return;
+    const d=b.getAttribute('data-k');
+    if(inputStr==="0") inputStr = d;
+    else inputStr += d;
+    el('currentInput').textContent = inputStr || "0";
+  });
+});
+
+el('clr').addEventListener('click', ()=>{ 
+  inputStr=""; 
+  el('currentInput').textContent="0"; 
+});
+
+el('ok').addEventListener('click', ()=>{ 
+  if(inputStr==="") return; 
+  let v=parseInt(inputStr,10); 
+  inputStr=""; 
+  el('currentInput').textContent="0"; 
+  submitThrow(v); 
+});
+
+el('undoBtn').addEventListener('click', undo);
+el('saveBtn').addEventListener('click', saveGame);
+
+document.querySelectorAll('[data-quick]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const val=parseInt(btn.getAttribute('data-quick'),10);
+    submitThrow(val);
+  });
+});
+
+/* ===== Eredeti játék logika ===== */
+function startGame(){
+  ghostMode = el('ghostMode').checked;
+  matchFormat = parseInt(el('format').value,10);
+  winTarget = Math.ceil(matchFormat/2);
+
+  if(ghostMode){
+    players = [ (el('humanNameIn').value || "Te").slice(0,10), "Ghost" ];
+  } else {
+    players = [ (el('p1NameIn').value || "Player1").slice(0,10),
+                (el('p2NameIn').value || "Player2").slice(0,10) ];
+  }
+
+  scores = [501,501];
+  legs   = [0,0];
+  history = [];
+  currentLeg = 0;
+  currentPlayer = parseInt(el('startingPlayer').value,10);
+  inputStr = "";
+  ghostLegThrows = {};
+  ghostCursor = {};
+  statsTotal = [{points:0,darts:0},{points:0,darts:0}];
+  statsLeg   = [{rounds:0,darts:0},{rounds:0,darts:0}];
+
+  el('setup').style.display='none';
+  el('game').style.display='block';
+
+  el('name0').textContent = players[0];
+  el('name1').textContent = players[1];
+  el('last0').textContent = "Utolsó: —";
+  el('last1').textContent = "Utolsó: —";
+
+  updateBoard();
+
+  // Hangfelismerés inicializálása
+  if (!recognition) {
+    initSpeechRecognition();
+  }
+
+  if(ghostMode){
+    const file = el('ghostFile').files[0];
+    if(!file){ alert("Kérlek válassz Ghost JSON fájlt!"); return; }
+    const reader = new FileReader();
+    reader.onload = (evt)=>{
+      try{
+        const loaded = JSON.parse(evt.target.result);
+        prepareGhostFromHistory(loaded);
+        if(currentPlayer===1){ playGhostNext(); }
+      }catch(err){
+        alert("Hibás JSON fájl.");
+        console.error(err);
+      }
+    };
+    reader.readAsText(file);
+  }
+}
+
+function prepareGhostFromHistory(loaded){
+  const hist = Array.isArray(loaded.history) ? loaded.history.slice() : [];
+  if(hist.length===0) return;
+
+  const legScores = {};
+  const winners = {};
+  for(const h of hist){
+    const L = ('leg' in h) ? (h.leg|0) : 0;
+    const p = ('player' in h) ? (h.player|0) : (h.p!==undefined ? h.p : 0);
+    let s = ('score' in h) ? (h.score|0) : (h.score||0);
+    if(!(L in legScores)) legScores[L] = [501,501];
+    if(legScores[L][p]-s<0 || legScores[L][p]-s===1){ s = 0; }
+    legScores[L][p] -= s;
+    if(legScores[L][p]===0 && winners[L]===undefined){ winners[L]=p; }
+  }
+
+  ghostLegThrows = {};
+  ghostCursor = {};
+  Object.keys(winners).forEach(L=>{
+    const winP = winners[L];
+    ghostLegThrows[L] = hist
+      .filter(h=>(('leg' in h ? h.leg : 0) === +L) && (('player' in h ? h.player : (h.p!==undefined?h.p:0)) === winP))
+      .map(h=>('score' in h ? (h.score|0) : (h.score||0)));
+    ghostCursor[L] = 0;
+  });
+}
+
+function submitThrow(v){
+  if(typeof v !== 'number' || isNaN(v)) return;
+  if(v<0 || v>180){ alert("0–180 közötti érték."); return; }
+  applyScore(v);
+}
+
+function applyScore(v){
+  const before = scores[currentPlayer];
+
+  if(before - v < 0 || before - v === 1){
+    v = 0;
+  }
+
+  scores[currentPlayer] -= v;
+  history.push({ leg: currentLeg, player: currentPlayer, score: v });
+  el('last'+currentPlayer).textContent = "Utolsó: " + v;
+
+  statsTotal[currentPlayer].points += v;
+  statsTotal[currentPlayer].darts  += 3;
+  statsLeg[currentPlayer].rounds++;
+  statsLeg[currentPlayer].darts += 3;
+
+  if(scores[currentPlayer] === 0){
+    legs[currentPlayer]++;
+
+    if(legs[currentPlayer] >= winTarget){
+      updateBoard();
+      alert(players[currentPlayer] + " nyert!");
+      return;
+    }
+
+    currentLeg++;
+    scores = [501,501];
+    statsLeg = [{rounds:0,darts:0},{rounds:0,darts:0}];
+    const baseStarter = parseInt(el('startingPlayer').value,10);
+    currentPlayer = (baseStarter + currentLeg) % 2;
+
+    el('last0').textContent = "Utolsó: —";
+    el('last1').textContent = "Utolsó: —";
+
+    updateBoard();
+    if(ghostMode && currentPlayer === 1){ playGhostNext(); }
+    return;
+  }
+
+  currentPlayer = 1 - currentPlayer;
+  updateBoard();
+
+  if(ghostMode && currentPlayer === 1){ playGhostNext(); }
+}
+
+function playGhostNext(){
+  const arr = ghostLegThrows[currentLeg] || [];
+  const idx = ghostCursor[currentLeg] || 0;
+  if(idx >= arr.length) return;
+  setTimeout(()=>{
+    const score = arr[idx];
+    ghostCursor[currentLeg] = idx + 1;
+    applyScore(score);
+  }, 700);
+}
+
+function undo(){
+  const last = history.pop();
+  if(!last) return;
+
+  currentPlayer = last.player;
+  scores[currentPlayer] += last.score;
+
+  statsTotal[currentPlayer].points -= last.score;
+  statsTotal[currentPlayer].darts  = Math.max(0, statsTotal[currentPlayer].darts - 3);
+  statsLeg[currentPlayer].darts   = Math.max(0, statsLeg[currentPlayer].darts - 3);
+  statsLeg[currentPlayer].rounds  = Math.max(0, statsLeg[currentPlayer].rounds - 1);
+
+  const lastOfPlayer = [...history].reverse().find(h=>h.player===currentPlayer && h.leg===currentLeg);
+  el('last'+currentPlayer).textContent = lastOfPlayer ? "Utolsó: "+lastOfPlayer.score : "Utolsó: —";
+
+  if(ghostMode && currentPlayer === 1){
+    if((ghostCursor[currentLeg]||0) > 0) ghostCursor[currentLeg]--;
+  }
+
+  updateBoard();
+}
+
+function updateBoard(){
+  el('score0').textContent = scores[0];
+  el('score1').textContent = scores[1];
+  el('legs0').textContent  = `Legs: ${legs[0]}`;
+  el('legs1').textContent  = `Legs: ${legs[1]}`;
+  el('legWins0').textContent= legs[0];
+  el('legWins1').textContent= legs[1];
+
+  el('score0').classList.toggle('active-score', currentPlayer===0);
+  el('score1').classList.toggle('active-score', currentPlayer===1);
+
+  [0,1].forEach(p=>{
+    const total = statsTotal[p];
+    const leg = statsLeg[p];
+    let avg = 0;
+    if(total.darts>0){ avg = (total.points/total.darts)*3; }
+    el('stats'+p).textContent = `Avg: ${avg>0?avg.toFixed(1):"-"} | Rounds: ${leg.rounds} | Darts: ${leg.darts}`;
+  });
+}
+
+function saveGame(){
+  const today = new Date(), d = today.toISOString().slice(0,10);
+  const data = { players, history, legs };
+  const blob = new Blob([JSON.stringify(data)],{type:"application/json"});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${players[0]}_vs_${players[1]}_${d}.json`;
+  document.body.appendChild(a); a.click(); URL.revokeObjectURL(a.href); a.remove();
+}
+
+el('saveBtn').addEventListener('click', saveGame);
+</script>
+</body>
+</html>
